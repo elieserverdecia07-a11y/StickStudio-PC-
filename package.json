@@ -1,20 +1,27 @@
-.
-package.json
-.gitconfig
-.lesshst
-stickstudio-win
-downloads
-stickstudio-pc
-.ssh
-.bash_history
-StickStudio
-ProfetasStick
-.gradle
-storage
-Prueba
-.android
-android-sdk
-.bashrc
-.npm
-.termux
-..
+{
+  "name": "stickstudio",
+  "version": "0.2.0",
+  "description": "StickStudio - Estudio de animacion Stickman",
+  "main": "main.js",
+  "author": "Elieser Verdecia Silveira",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.evs.stickstudio",
+    "productName": "StickStudio",
+    "electronLanguages": ["es"],
+    "compression": "maximum",
+    "files": ["main.js", "src/**/*"],
+    "win": {
+      "target": [{ "target": "portable", "arch": ["x64"] }],
+      "artifactName": "StickStudio-${version}-portable.exe"
+    }
+  }
+}
