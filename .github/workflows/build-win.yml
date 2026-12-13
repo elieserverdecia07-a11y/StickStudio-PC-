@@ -1,0 +1,46 @@
+name: Compilar StickStudio para Windows
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Compilar portable
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Calcular SHA256
+        shell: bash
+        run: |
+          cd dist
+          sha256sum StickStudio-*-portable.exe > SHA256.txt
+          cat SHA256.txt
+          ls -la
+
+      - name: Publicar en Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          gh release delete "v$VER" --yes --cleanup-tag || true
+          gh release create "v$VER" "dist/StickStudio-$VER-portable.exe" dist/SHA256.txt --title "StickStudio $VER" --notes "Versión portable para Windows 10 x64. Compara el código de SHA256.txt con el del archivo descargado." --target "$GITHUB_SHA"
