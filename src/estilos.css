@@ -50,3 +50,22 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .velocidades{display:flex;gap:18px;color:var(--suave);font-size:12px}
 .velocidades span{display:flex;align-items:center;gap:6px}
 .grafica{width:130px;height:48px}
+.vista{display:flex;flex-direction:column;flex:1;min-height:0}
+.lbl{font-size:13px;font-weight:600;margin:14px 0 6px}
+.opciones{display:flex;gap:10px;flex-wrap:wrap}
+.opcion{position:relative;flex:1 1 180px;text-align:left;border:2px solid var(--borde);background:#fff;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.opcion b{font-size:13px}
+.opcion small{font-size:11px;color:var(--suave)}
+.opcion:hover{border-color:#c5cdf5}
+.opcion.on{border-color:var(--azul);background:#f1f4ff}
+.opcion .chk{position:absolute;top:8px;right:10px;color:var(--azul);font-weight:700;display:none}
+.opcion.on .chk{display:block}
+.barrafija{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 20px;border-top:1px solid var(--borde);background:#fff}
+.barrafija .primario{padding:10px 22px;font-size:13px}
+.aviso{color:var(--rojo);font-size:12px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1b2340;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px}
+button{text-align:center}
+.opcion{align-items:center;text-align:center}
+.opcion b,.opcion small{display:block;width:100%;text-align:center}
+.boton{display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.ico{flex:none}
