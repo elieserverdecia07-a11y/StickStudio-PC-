@@ -118,6 +118,28 @@
     <main class="contenido" id="pDetalle"></main>
   </section>
 
+  <section class="vista" id="vista-exportar" hidden>
+    <header class="cabecera">
+      <h1>Exportar Proyecto</h1>
+      <p>Guarda todo lo generado en un archivo</p>
+    </header>
+    <main class="contenido">
+      <div class="tarjeta" style="max-width:720px">
+        <h3>Exportar todo lo generado</h3>
+        <p class="suave">Se guarda el título, la publicación, la miniatura (solo YouTube), las escenas, las sub-escenas, los prompts de imagen y de animación y la voz en off.</p>
+        <label class="lbl" for="expProyecto" style="display:block">Proyecto</label>
+        <select id="expProyecto" class="selex"></select>
+        <div class="exgrid">
+          <button class="exbtn" type="button" data-k="docx"><b>Word</b><small>.docx</small></button>
+          <button class="exbtn" type="button" data-k="pptx"><b>PowerPoint</b><small>.pptx</small></button>
+          <button class="exbtn" type="button" data-k="pdf"><b>PDF</b><small>.pdf</small></button>
+          <button class="exbtn" type="button" data-k="txt"><b>Notas</b><small>.txt</small></button>
+        </div>
+        <p class="suave" id="expEstado" role="status"></p>
+      </div>
+    </main>
+  </section>
+
   <section class="vista" id="vista-pronto" hidden>
     <header class="cabecera">
       <h1 id="tituloPronto"></h1>
@@ -150,5 +172,6 @@
 <script src="gemini.js"></script>
 <script src="generador.js"></script>
 <script src="almacen.js"></script>
+<script src="exportar.js"></script>
 </body>
 </html>

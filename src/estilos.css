@@ -135,3 +135,12 @@ button{text-align:center}
 .chip-n:hover,.chip-s:hover{background:#eef1fb}
 .chip-n.on,.chip-s.on{background:linear-gradient(90deg,var(--azul),var(--morado));border-color:transparent;color:#fff}
 .dialogo textarea{width:100%;padding:10px 12px;border:1px solid var(--borde);border-radius:10px;font:inherit;font-size:13px;line-height:1.55;color:var(--texto);resize:vertical}
+.selex{width:100%;padding:9px 12px;border:1px solid var(--borde);border-radius:8px;font:inherit;font-size:13px;margin:4px 0 14px;background:#fff}
+.exgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:6px 0 12px}
+.exbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:16px 8px;border:1px solid var(--borde);background:#fff;border-radius:12px;font:inherit;cursor:pointer;text-align:center;color:var(--texto)}
+.exbtn b{font-size:14px}
+.exbtn small{font-size:11px;color:var(--suave)}
+.exbtn:hover{background:#eef1fb;border-color:var(--azul)}
+.exbtn:disabled{opacity:.5;cursor:not-allowed}
+.exbtn:focus-visible{outline:2px solid var(--azul)}
+@media (max-width:700px){.exgrid{grid-template-columns:repeat(2,1fr)}}

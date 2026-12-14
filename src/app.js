@@ -22,7 +22,7 @@ const PUBLICOS = [
   ['adultos', 'Para adultos', 'Análisis profundo, contexto complejo y vocabulario adulto']
 ];
 const NOMBRES = {dashboard:'Inicio', nuevo:'Nuevo Proyecto', escenas:'Escenas y Guion', prompts:'Prompts de Imagen', animaciones:'Animaciones', voz:'Voz en Off', exportar:'Exportar Proyecto', politicas:'Políticas YouTube', config:'Configuración'};
-const VISTAS = ['dashboard', 'nuevo', 'config', 'proyecto'];
+const VISTAS = ['dashboard', 'nuevo', 'config', 'proyecto', 'exportar'];
 
 const nuevoEstado = () => ({fmt:'16:9', dur:5, ritmo:'dinamico', enfoque:'historia_real', publico:'ninos'});
 let S = nuevoEstado();
@@ -116,6 +116,7 @@ function mostrar(v) {
     inTema.focus();
   }
   if (v === 'dashboard') dibujar();
+  if (v === 'exportar' && window.StickExp) window.StickExp.abrir();
 }
 
 function avisoToast(texto, ms) {
