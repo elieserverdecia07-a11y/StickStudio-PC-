@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://generativelanguage.googleapis.com; img-src 'self' blob: data:">
 <title>StickStudio</title>
 <link rel="stylesheet" href="estilos.css">
 </head>
@@ -41,7 +41,7 @@
         <div class="tarjeta conexion">
           <div class="izq">
             <h3>Estado de Conexión</h3>
-            <div class="filaping"><span class="ping">12 <small>ms</small></span><span class="etiqueta">Óptima</span></div>
+            <div class="filaping"><span class="ping"><span id="pingVal">12</span> <small>ms</small></span><span class="etiqueta" id="pingEtq">Óptima</span></div>
             <div class="velocidades">
               <span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg> 45.2 MB/s</span>
               <span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg> 120.8 MB/s</span>
@@ -85,6 +85,39 @@
     </div>
   </section>
 
+  <section class="vista" id="vista-config" hidden>
+    <header class="cabecera">
+      <h1>Configuración</h1>
+      <p>Conexión con la API de Gemini</p>
+    </header>
+    <main class="contenido">
+      <div class="tarjeta" style="max-width:640px">
+        <h3>Clave de Gemini</h3>
+        <p class="suave">Se guarda solo en este equipo. No la compartas ni la subas a GitHub.</p>
+        <div class="lbl">Clave de API</div>
+        <div class="filaclave">
+          <input id="gkey" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false" aria-label="Clave de API de Gemini">
+          <button class="boton" id="btnVer" type="button">Mostrar</button>
+        </div>
+        <div class="botonera">
+          <button class="boton primario" id="btnGuardarClave" type="button">Guardar clave</button>
+          <button class="boton" id="btnProbar" type="button">Probar conexión</button>
+          <button class="boton peligro" id="btnBorrarClave" type="button">Borrar clave</button>
+        </div>
+        <p class="suave" id="estadoClave" role="status" style="margin-top:10px"></p>
+      </div>
+    </main>
+  </section>
+
+  <section class="vista" id="vista-proyecto" hidden>
+    <header class="cabecera">
+      <button class="boton" id="btnVolver" type="button">← Volver a Inicio</button>
+      <h1 id="pTitulo" style="margin-top:8px"></h1>
+      <p id="pSub"></p>
+    </header>
+    <main class="contenido" id="pDetalle"></main>
+  </section>
+
   <section class="vista" id="vista-pronto" hidden>
     <header class="cabecera">
       <h1 id="tituloPronto"></h1>
@@ -93,7 +126,29 @@
   </section>
 
 </div>
+<div class="modal" id="modalError" hidden>
+  <div class="dialogo ancho" role="alertdialog" aria-modal="true" aria-labelledby="meTitulo">
+    <h3 id="meTitulo"></h3>
+    <div id="meTexto"></div>
+    <details><summary>Ver detalle técnico</summary><p class="suave" id="meDetalle"></p></details>
+    <div class="acciones"><button class="boton primario" id="meCerrar" type="button">Entendido</button></div>
+  </div>
+</div>
+<div class="modal" id="modalEditar" hidden>
+  <div class="dialogo ancho" role="dialog" aria-modal="true" aria-labelledby="mdTitulo">
+    <h3 id="mdTitulo"></h3>
+    <textarea id="mdTexto" rows="12" aria-label="Texto a editar"></textarea>
+    <div class="acciones">
+      <button class="boton" id="mdCancelar" type="button">Cancelar</button>
+      <button class="boton primario" id="mdGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+<div class="banner" id="banner" role="alert" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="app.js"></script>
+<script src="gemini.js"></script>
+<script src="generador.js"></script>
+<script src="almacen.js"></script>
 </body>
 </html>

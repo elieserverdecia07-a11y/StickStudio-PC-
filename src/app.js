@@ -1,21 +1,33 @@
 const CLAVE = 'stickstudio_proyectos';
+const CLAVE_GEMINI = 'stickstudio_gkey';
 let proyectos = [];
 try { proyectos = JSON.parse(localStorage.getItem(CLAVE)) || []; } catch (e) { proyectos = []; }
-const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(proyectos)); } catch (e) {} };
+const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(proyectos)); return true; } catch (e) { return false; } };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const formato = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
 
 const DURS = [[5, '5 bloques de 60 s'], [10, '10 bloques de 60 s'], [20, '10 bloques de 120 s']];
 const ritmos = dur => [
   ['dinamico', 'Dinámico', dur === 20 ? '4 tomas · 30 s' : '3 tomas · 20 s'],
   ['agil', 'Muy ágil', dur === 20 ? '6 tomas · 20 s' : '4 tomas · 15 s']
 ];
+const ENFOQUES = [
+  ['historia_real', 'Historia real', 'Hechos verídicos y relatos reales'],
+  ['curiosidades', 'Curiosidades', 'Datos sorprendentes y poco conocidos'],
+  ['secretos', 'Secretos que nunca te contaron', 'Revelaciones ocultas tras bambalinas'],
+  ['misterios', 'Misterios', 'Enigmas sin resolver y sucesos extraños']
+];
 const PUBLICOS = [
   ['ninos', 'Para niños', 'Lenguaje sencillo, claro y fácil de entender para un niño'],
   ['adultos', 'Para adultos', 'Análisis profundo, contexto complejo y vocabulario adulto']
 ];
 const NOMBRES = {dashboard:'Inicio', nuevo:'Nuevo Proyecto', escenas:'Escenas y Guion', prompts:'Prompts de Imagen', animaciones:'Animaciones', voz:'Voz en Off', exportar:'Exportar Proyecto', politicas:'Políticas YouTube', config:'Configuración'};
+const VISTAS = ['dashboard', 'nuevo', 'config', 'proyecto'];
 
-let S = {fmt:'16:9', dur:5, ritmo:'dinamico', publico:'ninos'};
+const nuevoEstado = () => ({fmt:'16:9', dur:5, ritmo:'dinamico', enfoque:'historia_real', publico:'ninos'});
+let S = nuevoEstado();
+let generando = false;
+
 const inBuscar = document.getElementById('buscar');
 const inTema = document.getElementById('tema');
 const cont = document.getElementById('proyectos');
@@ -23,18 +35,20 @@ const aviso = document.getElementById('aviso');
 const botones = document.querySelectorAll('.menu button');
 
 function resumen(p) {
-  if (p.fmt === '9:16') return 'Reels 9:16 · 6 escenas de 10 s';
+  const enf = ENFOQUES.find(x => x[0] === p.enfoque);
+  const extra = '';
+  if (p.fmt === '9:16') return 'Reels 9:16 · 6 escenas de 10 s' + extra;
   if (p.fmt === '16:9') {
     const d = DURS.find(x => x[0] === p.dur);
     const r = ritmos(p.dur).find(x => x[0] === p.ritmo);
-    return 'YouTube 16:9 · ' + (d ? d[1] : '') + ' · ' + (r ? r[1] : '');
+    return 'YouTube 16:9 · ' + (d ? d[1] : '') + ' · ' + (r ? r[1] : '') + extra;
   }
   return 'Duración: ' + p.duracion + ' min';
 }
 
 function dibujar() {
   const q = inBuscar.value.trim().toLowerCase();
-  const lista = proyectos.filter(p => p.nombre.toLowerCase().includes(q));
+  const lista = proyectos.filter(p => (p.nombre + ' ' + (p.titulo || '')).toLowerCase().includes(q));
   document.getElementById('contador').textContent =
     proyectos.length + (proyectos.length === 1 ? ' proyecto' : ' proyectos');
   if (!lista.length) {
@@ -44,10 +58,11 @@ function dibujar() {
     return;
   }
   cont.innerHTML = lista.map(p => {
-    const pub = p.publico ? '<p class="suave">Público: ' + (p.publico === 'ninos' ? 'niños' : 'adultos') + '</p>' : '';
+    const tema = p.titulo ? '<p class="suave">Tema: ' + esc(p.nombre) + '</p>' : '';
+    const pub = p.publico ? '<p class="suave">Público: ' + (p.publico === 'ninos' ? 'niños' : 'adultos') + ' · ' + esc(p.fecha) + '</p>' : '<p class="suave">Creado: ' + esc(p.fecha) + '</p>';
     return `<div class="tarjeta proyecto">
-      <h3>🎞️ ${esc(p.nombre)}</h3>
-      <p class="suave">Creado: ${esc(p.fecha)}</p>
+      <h3>🎞️ ${esc(p.titulo || p.nombre)}</h3>
+      ${tema}
       <p>${esc(resumen(p))}</p>${pub}
       <div class="acciones">
         <button class="boton primario" data-abrir="${p.id}">Abrir</button>
@@ -77,6 +92,7 @@ function dibujarOpciones() {
 }
 
 document.getElementById('zonaOpciones').addEventListener('click', e => {
+  if (generando) return;
   const b = e.target.closest('.opcion');
   if (!b) return;
   const g = b.dataset.grupo, v = b.dataset.valor;
@@ -87,52 +103,256 @@ document.getElementById('zonaOpciones').addEventListener('click', e => {
 });
 
 function mostrar(v) {
-  const id = (v === 'dashboard' || v === 'nuevo') ? v : 'pronto';
+  const id = VISTAS.includes(v) ? v : 'pronto';
   document.querySelectorAll('.vista').forEach(s => { s.hidden = s.id !== 'vista-' + id; });
-  botones.forEach(b => b.classList.toggle('activo', b.dataset.vista === v));
+  const activo = v === 'proyecto' ? 'dashboard' : v;
+  botones.forEach(b => b.classList.toggle('activo', b.dataset.vista === activo));
   if (id === 'pronto') document.getElementById('tituloPronto').textContent = NOMBRES[v] || v;
-  if (v === 'nuevo') {
-    S = {fmt:'16:9', dur:5, ritmo:'dinamico', publico:'ninos'};
+  if (v === 'nuevo' && !generando) {
+    S = nuevoEstado();
     inTema.value = '';
-    aviso.textContent = '';
+    mensaje('');
     dibujarOpciones();
     inTema.focus();
   }
   if (v === 'dashboard') dibujar();
 }
 
-function avisoToast(texto) {
+function avisoToast(texto, ms) {
   const t = document.getElementById('toast');
   t.textContent = texto;
   t.hidden = false;
-  setTimeout(() => { t.hidden = true; }, 3000);
+  setTimeout(() => { t.hidden = true; }, ms || 3500);
 }
 
-function crear() {
-  const tema = inTema.value.trim();
-  if (!tema) {
-    aviso.textContent = 'Escribe el tema de la historia.';
-    inTema.focus();
-    return;
-  }
-  proyectos.unshift({
-    id: Date.now(),
-    nombre: tema.slice(0, 60),
-    fecha: new Date().toLocaleDateString('es-ES'),
-    fmt: S.fmt,
-    dur: S.fmt === '16:9' ? S.dur : null,
-    ritmo: S.fmt === '16:9' ? S.ritmo : null,
-    publico: S.publico
-  });
-  guardar();
-  inBuscar.value = '';
-  mostrar('dashboard');
-  avisoToast('Proyecto creado: ' + tema.slice(0, 40));
+function mensaje(texto, esError) {
+  aviso.textContent = texto;
+  aviso.style.color = esError === false ? '#6b7494' : '';
 }
+
+function bloquear(si) {
+  generando = si;
+  const b = document.getElementById('btnGenerar');
+  b.disabled = si;
+  b.textContent = si ? 'GENERANDO…' : 'GENERAR CONDICIONES';
+  inTema.disabled = si;
+  document.getElementById('zonaOpciones').classList.toggle('ocupado', si);
+}
+
+async function crear() {
+  if (generando) return;
+  const tema = inTema.value.trim();
+  if (!tema) { mensaje('Escribe el tema de la historia.'); inTema.focus(); return; }
+  let clave = '';
+  try { clave = localStorage.getItem(CLAVE_GEMINI) || ''; } catch (e) {}
+  if (!clave) { mensaje('Primero guarda tu clave de Gemini en ⚙️ Configuración.'); return; }
+  if (!navigator.onLine) { mensaje('No hay conexión a Internet.'); return; }
+  bloquear(true);
+  mensaje('Generando con Gemini… puede tardar hasta un minuto.', false);
+  try {
+    const out = await window.StickGen.generarCondiciones({
+      tema, fmt: S.fmt, dur: S.dur, ritmo: S.ritmo, enfoque: S.enfoque, publico: S.publico
+    });
+    const p = {
+      id: Date.now(),
+      nombre: tema.slice(0, 80),
+      fecha: new Date().toLocaleDateString('es-ES'),
+      fmt: S.fmt,
+      dur: S.fmt === '16:9' ? S.dur : null,
+      ritmo: S.fmt === '16:9' ? S.ritmo : null,
+      enfoque: S.enfoque,
+      publico: S.publico,
+      titulo: out.titulo,
+      publicacion: out.publicacion,
+      mini: out.mini,
+      cfg: out.cfg,
+      escenas: out.escenas
+    };
+    mensaje('Generando voz en off y animación…', false);
+    let incompleto = false;
+    try { await window.StickGen.generarAnimacionYVoz(p, t => mensaje(t, false)); } catch (e) { incompleto = true; }
+    incompleto = incompleto || p.escenas.some(e => !e.voz);
+    proyectos.unshift(p);
+    if (!guardar()) {
+      proyectos.shift();
+      mensaje('No hay espacio para guardar el proyecto.');
+    } else {
+      inBuscar.value = '';
+      mostrar('dashboard');
+      avisoToast((incompleto ? 'Proyecto generado (falta voz o animación): ' : 'Proyecto generado: ') + out.titulo.slice(0, 50));
+    }
+  } catch (e) {
+    mensaje(''); ventanaError((e && e.message) || 'No se pudo generar. Intenta de nuevo.');
+  }
+  bloquear(false);
+}
+
+let proyectoActual = null;
+let selE = 0, selS = 0;
+let campoEdit = null;
+const TITULOS_CAMPO = {titulo: 'Título', mini: 'Prompt de miniatura', img: 'Prompt de las imágenes', anim: 'Prompt de las animaciones', voz: 'Voz en off', pub: 'Descripción para publicación'};
+
+const cabeSub = p => {
+  const e = p.escenas[selE] || p.escenas[0];
+  const s = e.subs[selS] || e.subs[0];
+  return {e: e, s: s, multi: e.subs.length > 1};
+};
+const promptFinal = (p, e, s) => s.promptEdit || window.StickGen.promptImagen(p, e, s);
+
+async function copiar(texto, b, etiqueta) {
+  try { await navigator.clipboard.writeText(texto); b.textContent = '¡Copiado!'; }
+  catch (x) { b.textContent = 'No se pudo copiar'; }
+  setTimeout(() => { b.textContent = etiqueta; }, 1600);
+}
+
+function campo(titulo, id, valor, filas, botones) {
+  return '<div class="campo"><div class="rot">' + esc(titulo) + '</div>' +
+    '<textarea id="ta-' + id + '" rows="' + filas + '" readonly placeholder="Pendiente de generar" aria-label="' + esc(titulo) + '">' + esc(valor) + '</textarea>' +
+    '<div class="fila-btns">' + botones + '</div></div>';
+}
+const bCopiar = id => '<button class="bt" type="button" data-c="' + id + '" data-a="copiar">Copiar</button>';
+const bEditar = id => '<button class="bt prim" type="button" data-c="' + id + '" data-a="editar">Editar</button>';
+
+function aplicarCampo(p, id, valor) {
+  const c = cabeSub(p);
+  if (id === 'titulo') { p.titulo = valor.trim() || p.titulo; document.getElementById('pTitulo').textContent = p.titulo; }
+  else if (id === 'mini') p.mini = valor;
+  else if (id === 'pub') p.publicacion = valor;
+  else if (id === 'voz') c.e.voz = valor.trim();
+  else if (id === 'anim') { if (c.multi) c.s.anim = valor.trim(); else c.e.anim = valor.trim(); }
+  else if (id === 'img') {
+    const base = window.StickGen.promptImagen(p, c.e, c.s);
+    c.s.promptEdit = (valor.trim() && valor.trim() !== base) ? valor.trim() : undefined;
+  }
+  guardar();
+}
+
+function renderProyecto(p) {
+  const d = document.getElementById('pDetalle');
+  const y = d.scrollTop;
+  const c = cabeSub(p);
+  const e = c.e, s = c.s, multi = c.multi;
+  const falta = p.escenas.some(x => !x.voz || (x.subs.length > 1 ? x.subs.some(z => !z.anim) : !x.anim));
+  let h = '<div class="contenedor-pv">';
+  if (falta) h += '<div class="campo"><div class="rot">Falta voz en off o animación</div><button class="bt prim" id="btnCompletar" type="button" style="width:100%">Completar voz y animación</button></div>';
+  h += campo('Título', 'titulo', p.titulo || p.nombre, 2,
+    '<button class="bt" type="button" data-c="titulo" data-a="cambiar">Cambiar</button>' + bCopiar('titulo') + bEditar('titulo'));
+  if (p.mini) h += campo('Prompt de miniatura', 'mini', p.mini, 5, bCopiar('mini') + bEditar('mini'));
+  h += '<div class="campo"><div class="rot">Escenas</div><div class="chips-n">' +
+    p.escenas.map((x, i) => '<button class="chip-n' + (i === selE ? ' on' : '') + '" type="button" data-se="' + i + '" aria-pressed="' + (i === selE) + '">' + (i + 1) + '</button>').join('') +
+    '</div></div>';
+  h += '<div class="campo"><div class="rot">Sub-escenas</div><div class="chips-n">' +
+    e.subs.map((x, j) => '<button class="chip-s' + (j === selS ? ' on' : '') + '" type="button" data-ss="' + j + '" aria-pressed="' + (j === selS) + '">' + esc(x.codigo) + '</button>').join('') +
+    '</div></div>';
+  h += campo('Prompt de las imágenes', 'img', promptFinal(p, e, s), 7, bCopiar('img') + bEditar('img'));
+  h += campo('Prompt de las animaciones', 'anim', (multi ? s.anim : e.anim) || '', 4, bCopiar('anim') + bEditar('anim'));
+  h += campo('Voz en off', 'voz', e.voz || '', 6, bCopiar('voz') + bEditar('voz'));
+  h += campo('Descripción para publicación', 'pub', p.publicacion || '', 6, bCopiar('pub') + bEditar('pub'));
+  h += '</div>';
+  d.innerHTML = h;
+  d.scrollTop = y;
+  const bc = document.getElementById('btnCompletar');
+  if (bc) bc.onclick = async () => {
+    bc.disabled = true;
+    bc.textContent = 'GENERANDO…';
+    try { await window.StickGen.generarAnimacionYVoz(p, x => { bc.textContent = x; }); guardar(); }
+    catch (err) { avisoToast('No se pudo completar. Intenta de nuevo.'); }
+    renderProyecto(p);
+  };
+}
+
+function verProyecto(id) {
+  const p = proyectos.find(x => String(x.id) === String(id));
+  if (!p) return;
+  if (!p.escenas) { avisoToast('Este proyecto no tiene contenido generado.'); return; }
+  proyectoActual = p;
+  selE = 0; selS = 0;
+  document.getElementById('pTitulo').textContent = p.titulo || p.nombre;
+  document.getElementById('pSub').textContent = resumen(p);
+  renderProyecto(p);
+  document.getElementById('pDetalle').scrollTop = 0;
+  mostrar('proyecto');
+}
+
+function abrirEditor(id) {
+  const ta = document.getElementById('ta-' + id);
+  if (!ta) return;
+  campoEdit = id;
+  document.getElementById('mdTitulo').textContent = 'Editar: ' + (TITULOS_CAMPO[id] || '');
+  const t = document.getElementById('mdTexto');
+  t.value = ta.value;
+  t.rows = id === 'titulo' ? 3 : 12;
+  document.getElementById('modalEditar').hidden = false;
+  t.focus();
+}
+function cerrarEditor() {
+  document.getElementById('modalEditar').hidden = true;
+  campoEdit = null;
+}
+function guardarEditor() {
+  const p = proyectoActual;
+  if (p && campoEdit) {
+    aplicarCampo(p, campoEdit, document.getElementById('mdTexto').value);
+    cerrarEditor();
+    renderProyecto(p);
+    avisoToast('Cambios guardados');
+  } else {
+    cerrarEditor();
+  }
+}
+document.getElementById('mdGuardar').addEventListener('click', guardarEditor);
+document.getElementById('mdCancelar').addEventListener('click', cerrarEditor);
+document.addEventListener('keydown', ev => {
+  if (document.getElementById('modalEditar').hidden) return;
+  if (ev.key === 'Escape') { ev.stopPropagation(); cerrarEditor(); }
+  else if (ev.ctrlKey && ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); guardarEditor(); }
+}, true);
+
+async function accionCampo(p, b) {
+  const id = b.dataset.c, acc = b.dataset.a;
+  const ta = document.getElementById('ta-' + id);
+  if (!ta) return;
+  if (acc === 'copiar') {
+    copiar(ta.value, b, 'Copiar');
+  } else if (acc === 'editar') {
+    abrirEditor(id);
+  } else if (acc === 'cambiar') {
+    const et = b.textContent;
+    b.disabled = true;
+    b.textContent = 'Cambiando…';
+    try {
+      const nt = await window.StickGen.nuevoTitulo(p);
+      aplicarCampo(p, 'titulo', nt);
+      renderProyecto(p);
+      avisoToast('Título cambiado');
+      return;
+    } catch (x) {
+      ventanaError((x && x.message) || 'No se pudo cambiar el título.');
+    }
+    b.disabled = false;
+    b.textContent = et;
+  }
+}
+
+document.getElementById('pDetalle').addEventListener('click', async ev => {
+  const b = ev.target.closest('button');
+  const p = proyectoActual;
+  if (!b || !p) return;
+  if (b.dataset.se !== undefined) {
+    selE = Number(b.dataset.se); selS = 0;
+    renderProyecto(p);
+  } else if (b.dataset.ss !== undefined) {
+    selS = Number(b.dataset.ss);
+    renderProyecto(p);
+  } else if (b.dataset.a) {
+    await accionCampo(p, b);
+  }
+});
 
 document.getElementById('btnGenerar').addEventListener('click', crear);
+document.getElementById('btnVolver').addEventListener('click', () => mostrar('dashboard'));
 inTema.addEventListener('keydown', e => { if (e.key === 'Enter') crear(); });
-inTema.addEventListener('input', () => { aviso.textContent = ''; });
+inTema.addEventListener('input', () => { mensaje(''); });
 document.getElementById('btnRevisar').addEventListener('click', () => mostrar('politicas'));
 
 cont.addEventListener('click', e => {
@@ -141,11 +361,12 @@ cont.addEventListener('click', e => {
   if (b.dataset.borrar) {
     if (confirm('¿Eliminar este proyecto? No se puede deshacer.')) {
       proyectos = proyectos.filter(p => String(p.id) !== b.dataset.borrar);
+      try { window.StickDB.borrarProyecto(b.dataset.borrar); } catch (x) {}
       guardar();
       dibujar();
     }
   } else if (b.dataset.abrir) {
-    alert('Aquí se abrirá el proyecto (lo construimos en una fase próxima).');
+    verProyecto(b.dataset.abrir);
   }
 });
 
@@ -154,6 +375,94 @@ inBuscar.addEventListener('input', dibujar);
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); mostrar('dashboard'); inBuscar.focus(); }
   if (e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); mostrar('nuevo'); }
-  if (e.key === 'Escape' && !document.getElementById('vista-dashboard').hidden === false) mostrar('dashboard');
+  if (e.key === 'Escape' && document.getElementById('vista-dashboard').hidden) mostrar('dashboard');
 });
 dibujar();
+
+function bannerError(txt) {
+  const b = document.getElementById('banner');
+  if (!b) return;
+  b.textContent = '⚠️ ' + txt + '  (toca para cerrar)';
+  b.hidden = false;
+}
+document.getElementById('banner').addEventListener('click', e => { e.currentTarget.hidden = true; });
+window.addEventListener('error', e => bannerError('Error del programa: ' + e.message));
+window.addEventListener('unhandledrejection', e => bannerError('Error: ' + ((e.reason && e.reason.message) || e.reason)));
+
+function explicarError(msg) {
+  const m = String(msg || '');
+  const t = m.toLowerCase();
+  const img = /image|imagen|imágenes/.test(t);
+  let espera = '';
+  const rr = m.match(/retry in ((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?)/i);
+  if (rr && rr[1]) {
+    const h = (rr[1].match(/(\d+)h/) || [])[1];
+    const mi = (rr[1].match(/(\d+)m/) || [])[1];
+    const s = (rr[1].match(/([\d.]+)s/) || [])[1];
+    if (h) espera = h + ' h ' + (mi || 0) + ' min';
+    else if (mi) espera = mi + ' min';
+    else if (s) espera = Math.ceil(Number(s)) + ' s';
+  }
+  if (/api key not valid|api_key_invalid|invalid api key/.test(t))
+    return {titulo: 'La clave de Gemini no es válida', cuerpo:
+      '<p>Google no reconoce la clave guardada. Puede estar mal copiada o haber sido eliminada.</p>' +
+      '<p><b>Qué hacer:</b> entra a <b>⚙️ Configuración</b>, borra la clave, pega una nueva y pulsa <b>Guardar clave</b>.</p>'};
+  if (/primero guarda tu clave/.test(t))
+    return {titulo: 'Falta la clave de Gemini', cuerpo:
+      '<p>Todavía no hay una clave guardada en este equipo.</p><p><b>Qué hacer:</b> entra a <b>⚙️ Configuración</b>, pega tu clave y pulsa <b>Guardar clave</b>.</p>'};
+  if (/quota|exceeded|rate.?limit|resource_exhausted|cuota/.test(t)) {
+    const sinCuota = /limit: 0/.test(t);
+    const porMin = /per minute|por minuto/.test(t);
+    const porDia = /per day|por día|por dia/.test(t);
+    if (sinCuota) {
+      return {titulo: img ? 'No tienes cuota para generar imágenes' : 'No tienes cuota para este modelo de Gemini', cuerpo:
+        '<p>Tu clave de Gemini está en el <b>plan gratuito</b>, y para este modelo ese plan tiene un límite de <b>0 solicitudes</b>: no permite ' + (img ? 'generar imágenes' : 'usarlo') + '.</p>' +
+        '<p><b>Qué puedes hacer:</b></p><ul>' +
+        '<li>Activar la <b>facturación</b> de tu proyecto en Google AI Studio (aistudio.google.com) y volver a intentarlo.</li>' +
+        '<li>Usar otra clave que sí tenga acceso' + (img ? ' a la generación de imágenes' : '') + '.</li></ul>' +
+        (espera ? '<p class="suave">Google indica que podrías reintentar en unos ' + espera + ', pero con límite 0 es probable que siga fallando hasta cambiar de plan.</p>' : '')};
+    }
+    if (porMin && !porDia) {
+      return {titulo: 'Demasiadas solicitudes seguidas', cuerpo:
+        '<p>Se enviaron muchas solicitudes a Gemini en muy poco tiempo.</p><p><b>Qué hacer:</b> espera ' + (espera || 'un minuto') + ' y vuelve a intentarlo.</p>'};
+    }
+    return {titulo: 'Se agotó la cuota de Gemini', cuerpo:
+      '<p>Tu clave alcanzó su límite de uso' + (porDia ? ' del día' : '') + ' para ' + (img ? 'imágenes' : 'este modelo') + '.</p>' +
+      '<p><b>Qué hacer:</b> espera' + (espera ? ' unos ' + espera : ' hasta que se renueve el límite') + ', o activa la facturación en Google AI Studio (aistudio.google.com).</p>'};
+  }
+  if (/permission|forbidden|permission_denied|not allowed|403/.test(t))
+    return {titulo: 'Tu clave no tiene permiso', cuerpo:
+      '<p>Google rechazó la solicitud: la clave no tiene permiso para usar este modelo o servicio.</p><p><b>Qué hacer:</b> prueba con otra clave o revisa en Google AI Studio que el proyecto tenga acceso.</p>'};
+  if (/tardó demasiado|timeout|aborted/.test(t))
+    return {titulo: 'Gemini tardó demasiado', cuerpo:
+      '<p>Pasaron más de 2 minutos sin recibir respuesta.</p><p><b>Qué hacer:</b> vuelve a intentarlo. Si se repite, revisa tu conexión a Internet.</p>'};
+  if (/no se pudo conectar|failed to fetch|network|sin conexión|no hay conexión/.test(t))
+    return {titulo: 'Sin conexión con Gemini', cuerpo:
+      '<p>El programa no pudo comunicarse con Gemini.</p><p><b>Qué hacer:</b> revisa que la laptop tenga Internet y vuelve a intentarlo.</p>'};
+  if (/saturados|high demand|overloaded|unavailable|try again later/.test(t))
+    return {titulo: 'Gemini está saturado', cuerpo:
+      '<p>Los servidores de Gemini tienen mucha demanda en este momento.</p><p><b>Qué hacer:</b> espera unos segundos y vuelve a intentarlo.</p>'};
+  if (/no devolvió|no devolvi/.test(t))
+    return {titulo: img ? 'Gemini no creó la imagen' : 'Gemini no devolvió un resultado completo', cuerpo:
+      '<p>' + (img ? 'El modelo no entregó ninguna imagen; a veces bloquea el contenido por sus filtros de seguridad.' : 'La respuesta llegó incompleta o con un formato que no se pudo leer.') + '</p>' +
+      '<p><b>Qué hacer:</b> vuelve a intentarlo.</p>'};
+  return {titulo: 'No se pudo completar la acción', cuerpo:
+    '<p>Gemini devolvió un error que no pude traducir.</p><p>Abre <b>Ver detalle técnico</b> para ver el mensaje original.</p>'};
+}
+
+function ventanaError(msg, extra) {
+  const x = explicarError(msg);
+  document.getElementById('meTitulo').textContent = '⚠️ ' + x.titulo;
+  document.getElementById('meTexto').innerHTML = x.cuerpo + (extra ? '<p>' + esc(extra) + '</p>' : '');
+  document.getElementById('meDetalle').textContent = String(msg || '');
+  const d = document.querySelector('#modalError details');
+  if (d) d.open = false;
+  document.getElementById('modalError').hidden = false;
+  document.getElementById('meCerrar').focus();
+}
+const cerrarError = () => { document.getElementById('modalError').hidden = true; };
+document.getElementById('meCerrar').addEventListener('click', cerrarError);
+document.getElementById('modalError').addEventListener('click', e => { if (e.target.id === 'modalError') cerrarError(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.getElementById('modalError').hidden) { e.stopPropagation(); cerrarError(); }
+}, true);
