@@ -58,7 +58,7 @@
         </div>
         <div class="tarjeta">
           <h3>🛡️ Filtro de Políticas YouTube</h3>
-          <p class="suave">Apto para monetización · 0 alertas</p>
+          <p class="suave" id="polTarjeta">Apto para monetización · 0 alertas</p>
           <button class="boton" id="btnRevisar">Revisar Guion</button>
         </div>
       </div>
@@ -140,6 +140,24 @@
     </main>
   </section>
 
+  <section class="vista" id="vista-politicas" hidden>
+    <header class="cabecera">
+      <h1>Políticas YouTube</h1>
+      <p>Revisa que el guion sea apto para monetización</p>
+    </header>
+    <main class="contenido">
+      <div class="tarjeta" style="max-width:820px">
+        <label class="lbl" for="polProyecto" style="display:block">Proyecto</label>
+        <select id="polProyecto" class="selex"></select>
+        <div class="botonera">
+          <button class="boton primario" id="btnPolRevisar" type="button">Revisar guion</button>
+          <button class="boton" id="btnPolSuavizar" type="button">Suavizar términos automáticamente</button>
+        </div>
+      </div>
+      <div id="polResultado" style="max-width:820px;margin-top:14px"></div>
+    </main>
+  </section>
+
   <section class="vista" id="vista-pronto" hidden>
     <header class="cabecera">
       <h1 id="tituloPronto"></h1>
@@ -168,10 +186,12 @@
 </div>
 <div class="banner" id="banner" role="alert" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="temas.js"></script>
 <script src="app.js"></script>
 <script src="gemini.js"></script>
 <script src="generador.js"></script>
 <script src="almacen.js"></script>
 <script src="exportar.js"></script>
+<script src="politicas.js"></script>
 </body>
 </html>

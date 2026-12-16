@@ -22,7 +22,7 @@ const PUBLICOS = [
   ['adultos', 'Para adultos', 'Análisis profundo, contexto complejo y vocabulario adulto']
 ];
 const NOMBRES = {dashboard:'Inicio', nuevo:'Nuevo Proyecto', escenas:'Escenas y Guion', prompts:'Prompts de Imagen', animaciones:'Animaciones', voz:'Voz en Off', exportar:'Exportar Proyecto', politicas:'Políticas YouTube', config:'Configuración'};
-const VISTAS = ['dashboard', 'nuevo', 'config', 'proyecto', 'exportar'];
+const VISTAS = ['dashboard', 'nuevo', 'config', 'proyecto', 'exportar', 'politicas'];
 
 const nuevoEstado = () => ({fmt:'16:9', dur:5, ritmo:'dinamico', enfoque:'historia_real', publico:'ninos'});
 let S = nuevoEstado();
@@ -47,6 +47,7 @@ function resumen(p) {
 }
 
 function dibujar() {
+  if (window.StickPol) window.StickPol.tarjeta();
   const q = inBuscar.value.trim().toLowerCase();
   const lista = proyectos.filter(p => (p.nombre + ' ' + (p.titulo || '')).toLowerCase().includes(q));
   document.getElementById('contador').textContent =
@@ -117,6 +118,7 @@ function mostrar(v) {
   }
   if (v === 'dashboard') dibujar();
   if (v === 'exportar' && window.StickExp) window.StickExp.abrir();
+  if (v === 'politicas' && window.StickPol) window.StickPol.abrir();
 }
 
 function avisoToast(texto, ms) {
@@ -282,9 +284,10 @@ function abrirEditor(id) {
   document.getElementById('mdTitulo').textContent = 'Editar: ' + (TITULOS_CAMPO[id] || '');
   const t = document.getElementById('mdTexto');
   t.value = ta.value;
-  t.rows = id === 'titulo' ? 3 : 12;
+  t.rows = 2;
   document.getElementById('modalEditar').hidden = false;
   t.focus();
+  ajustarAlto(t);
 }
 function cerrarEditor() {
   document.getElementById('modalEditar').hidden = true;
@@ -467,3 +470,9 @@ document.getElementById('modalError').addEventListener('click', e => { if (e.tar
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !document.getElementById('modalError').hidden) { e.stopPropagation(); cerrarError(); }
 }, true);
+
+function ajustarAlto(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+document.getElementById('mdTexto').addEventListener('input', e => ajustarAlto(e.target));
+window.addEventListener('resize', () => {
+  if (!document.getElementById('modalEditar').hidden) ajustarAlto(document.getElementById('mdTexto'));
+});
