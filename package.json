@@ -1,13 +1,13 @@
 {
   "name": "stickstudio",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "StickStudio - Estudio de animacion Stickman",
   "main": "main.js",
   "author": "Elieser Verdecia Silveira",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable --x64 --publish never"
+    "dist": "electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -16,11 +16,32 @@
   "build": {
     "appId": "com.evs.stickstudio",
     "productName": "StickStudio",
-    "electronLanguages": ["es"],
+    "electronLanguages": ["es", "es-419", "en-US"],
     "compression": "maximum",
     "files": ["main.js", "src/**/*"],
+    "directories": { "buildResources": "build" },
     "win": {
-      "target": [{ "target": "portable", "arch": ["x64"] }],
+      "icon": "build/icon.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "StickStudio",
+      "language": "3082",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "artifactName": "StickStudio-Instalador-${version}.exe"
+    },
+    "portable": {
       "artifactName": "StickStudio-${version}-portable.exe"
     }
   }

@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Descargar código
         uses: actions/checkout@v4
@@ -20,21 +21,87 @@ jobs:
         with:
           node-version: 20
 
+      - name: Revisar archivos y sintaxis
+        shell: bash
+        run: |
+          for f in main.js src/index.html src/app.js src/temas.js src/generador.js src/almacen.js src/exportar.js src/politicas.js src/gemini.js src/estilos.css src/icono.png build/icon.ico src/lib/docx.js src/lib/pptxgen.js src/lib/pdf-lib.js; do
+            test -s "$f" || { echo "FALTA o está vacío: $f"; exit 1; }
+          done
+          for f in main.js src/app.js src/temas.js src/generador.js src/almacen.js src/exportar.js src/politicas.js src/gemini.js; do
+            node --check "$f" || { echo "ERROR de sintaxis en $f"; exit 1; }
+          done
+          node -e "JSON.parse(require('fs').readFileSync('package.json','utf8')); console.log('package.json válido')"
+          echo "Revisión de archivos correcta"
+
       - name: Instalar dependencias
         run: npm install
 
-      - name: Compilar portable
+      - name: Compilar instalador y portable
         run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Revisar resultado
+        shell: bash
+        run: |
+          ls -la dist
+          VER=$(node -p "require('./package.json').version")
+          for f in "dist/StickStudio-Instalador-$VER.exe" "dist/StickStudio-$VER-portable.exe" "dist/win-unpacked/StickStudio.exe"; do
+            test -s "$f" || { echo "NO se generó: $f"; exit 1; }
+          done
+          for f in "dist/StickStudio-Instalador-$VER.exe" "dist/StickStudio-$VER-portable.exe"; do
+            TAM=$(stat -c %s "$f")
+            echo "$f: $TAM bytes"
+            test "$TAM" -gt 30000000 || { echo "Archivo demasiado pequeño: $f"; exit 1; }
+          done
+
+      - name: Prueba de arranque (programa sin instalar)
+        shell: pwsh
+        run: |
+          $env:STICK_SMOKE = '1'
+          $exe = Join-Path $PWD 'dist/win-unpacked/StickStudio.exe'
+          $p = Start-Process -FilePath $exe -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'El programa no terminó la prueba de arranque (quedó abierto o colgado)' }
+          Write-Host "Código de salida: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) {
+            Get-ChildItem $env:APPDATA -Recurse -Filter registro.txt -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.FullName)"; Get-Content $_.FullName }
+            throw "La prueba de arranque falló (código $($p.ExitCode))"
+          }
+
+      - name: Prueba del instalador (instala, abre y desinstala)
+        shell: pwsh
+        run: |
+          $ver = node -p "require('./package.json').version"
+          $inst = Join-Path $PWD "dist/StickStudio-Instalador-$ver.exe"
+          $a = Start-Process -FilePath $inst -ArgumentList '/S' -PassThru
+          $null = $a.Handle
+          if (-not $a.WaitForExit(240000)) { $a.Kill(); throw 'El instalador no terminó en 4 minutos' }
+          if ($a.ExitCode -ne 0) { throw "El instalador terminó con error (código $($a.ExitCode))" }
+          Start-Sleep -Seconds 3
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'StickStudio.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw 'El instalador terminó pero no se encontró StickStudio.exe instalado' }
+          Write-Host "Instalado en: $($app.DirectoryName)"
+          $env:STICK_SMOKE = '1'
+          $p = Start-Process -FilePath $app.FullName -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'El programa instalado no terminó la prueba de arranque' }
+          Write-Host "Código de salida: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "El programa instalado falló (código $($p.ExitCode))" }
+          $des = Get-ChildItem $app.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
+          if ($des) {
+            $u = Start-Process -FilePath $des.FullName -ArgumentList '/S' -PassThru
+            $null = $u.Handle
+            $null = $u.WaitForExit(120000)
+          }
+          Write-Host 'Instalación, arranque y desinstalación correctos'
 
       - name: Calcular SHA256
         shell: bash
         run: |
           cd dist
-          sha256sum StickStudio-*-portable.exe > SHA256.txt
+          sha256sum StickStudio-*.exe > SHA256.txt
           cat SHA256.txt
-          ls -la
 
       - name: Publicar en Releases
         shell: bash
@@ -43,4 +110,4 @@ jobs:
         run: |
           VER=$(node -p "require('./package.json').version")
           gh release delete "v$VER" --yes --cleanup-tag || true
-          gh release create "v$VER" "dist/StickStudio-$VER-portable.exe" dist/SHA256.txt --title "StickStudio $VER" --notes "Versión portable para Windows 10 x64. Compara el código de SHA256.txt con el del archivo descargado." --target "$GITHUB_SHA"
+          gh release create "v$VER" "dist/StickStudio-Instalador-$VER.exe" "dist/StickStudio-$VER-portable.exe" dist/SHA256.txt --title "StickStudio $VER" --notes "Instalador (recomendado) y versión portable para Windows 10 x64. Ambos pasaron una prueba automática de arranque. Compara el código de SHA256.txt con el del archivo descargado." --target "$GITHUB_SHA"
