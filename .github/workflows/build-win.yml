@@ -24,13 +24,15 @@ jobs:
       - name: Revisar archivos y sintaxis
         shell: bash
         run: |
-          for f in main.js src/index.html src/app.js src/temas.js src/generador.js src/almacen.js src/exportar.js src/politicas.js src/gemini.js src/estilos.css src/icono.png build/icon.ico src/lib/docx.js src/lib/pptxgen.js src/lib/pdf-lib.js; do
+          for f in main.js src/index.html src/app.js src/temas.js src/generador.js src/almacen.js src/exportar.js src/politicas.js src/gemini.js src/estilos.css src/icono.png build/icon.ico src/lib/docx.js src/lib/pptxgen.js src/lib/pdf-lib.js src/version.js src/acerca.js; do
             test -s "$f" || { echo "FALTA o está vacío: $f"; exit 1; }
           done
-          for f in main.js src/app.js src/temas.js src/generador.js src/almacen.js src/exportar.js src/politicas.js src/gemini.js; do
+          for f in main.js src/app.js src/temas.js src/generador.js src/almacen.js src/exportar.js src/politicas.js src/gemini.js src/version.js src/acerca.js; do
             node --check "$f" || { echo "ERROR de sintaxis en $f"; exit 1; }
           done
           node -e "JSON.parse(require('fs').readFileSync('package.json','utf8')); console.log('package.json válido')"
+          VP=$(node -p "require('./package.json').version")
+          grep -q "'$VP'" src/version.js || { echo "src/version.js no coincide con package.json ($VP)"; exit 1; }
           echo "Revisión de archivos correcta"
 
       - name: Instalar dependencias

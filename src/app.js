@@ -83,8 +83,8 @@ function dibujarOpciones() {
     opcion('fmt', '9:16', 'Reels', '9:16', S.fmt === '9:16') + '</div>';
   if (S.fmt === '16:9') {
     h += '<div class="lbl">Duración del video</div><div class="opciones">' +
-      DURS.map(d => opcion('dur', d[0], d[1], d[0] + ' minutos', S.dur === d[0])).join('') + '</div>';
-    h += '<div class="lbl">Ritmo</div><div class="opciones">' +
+      DURS.map(d => opcion('dur', d[0], d[0] + ' min', d[1] + ' · ' + infoSub(d[0], S.ritmo), S.dur === d[0])).join('') + '</div>';
+    h += '<div class="lbl">Ritmo visual (sub-escenas)</div><div class="opciones">' +
       ritmos(S.dur).map(r => opcion('ritmo', r[0], r[1], r[2], S.ritmo === r[0])).join('') + '</div>';
   }
   h += '<div class="lbl">Público / nivel de comprensión</div><div class="opciones">' +
@@ -104,7 +104,7 @@ document.getElementById('zonaOpciones').addEventListener('click', e => {
 });
 
 function mostrar(v) {
-  const id = VISTAS.includes(v) ? v : 'pronto';
+  const id = SECCIONES.includes(v) ? 'proyecto' : (VISTAS.includes(v) ? v : 'pronto');
   document.querySelectorAll('.vista').forEach(s => { s.hidden = s.id !== 'vista-' + id; });
   const activo = v === 'proyecto' ? 'dashboard' : v;
   botones.forEach(b => b.classList.toggle('activo', b.dataset.vista === activo));
@@ -118,6 +118,7 @@ function mostrar(v) {
   }
   if (v === 'dashboard') dibujar();
   if (v === 'exportar' && window.StickExp) window.StickExp.abrir();
+  if (SECCIONES.includes(v)) abrirSeccion(v);
   if (v === 'politicas' && window.StickPol) window.StickPol.abrir();
 }
 
@@ -181,7 +182,7 @@ async function crear() {
       mensaje('No hay espacio para guardar el proyecto.');
     } else {
       inBuscar.value = '';
-      mostrar('dashboard');
+      verProyecto(p.id);
       avisoToast((incompleto ? 'Proyecto generado (falta voz o animación): ' : 'Proyecto generado: ') + out.titulo.slice(0, 50));
     }
   } catch (e) {
@@ -193,7 +194,9 @@ async function crear() {
 let proyectoActual = null;
 let selE = 0, selS = 0;
 let campoEdit = null;
-const TITULOS_CAMPO = {titulo: 'Título', mini: 'Prompt de miniatura', img: 'Prompt de las imágenes', anim: 'Prompt de las animaciones', voz: 'Voz en off', pub: 'Descripción para publicación'};
+let seccion = 'escenas';
+const SECCIONES = ['escenas', 'prompts', 'animaciones', 'voz'];
+const TITULOS_CAMPO = {titulo: 'Título', pub: 'Descripción para publicación', mini: 'Prompt de miniatura', desc: 'Qué ocurre en el bloque', img: 'Prompt de las imágenes', anim: 'Prompt de las animaciones', voz: 'Voz en off'};
 
 const cabeSub = p => {
   const e = p.escenas[selE] || p.escenas[0];
@@ -201,6 +204,19 @@ const cabeSub = p => {
   return {e: e, s: s, multi: e.subs.length > 1};
 };
 const promptFinal = (p, e, s) => s.promptEdit || window.StickGen.promptImagen(p, e, s);
+const cortoTxt = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n).trimEnd() + '…' : s; };
+const fmtT = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+
+function infoSub(dur, ritmo) {
+  const sec = dur === 20 ? 120 : 60;
+  const n = ritmo === 'agil' ? (dur === 20 ? 6 : 4) : (dur === 20 ? 4 : 3);
+  return n + ' sub-escenas de ' + Math.round(sec / n) + ' s';
+}
+
+function tiempoBloque(p, i) {
+  const sec = (p.cfg && p.cfg.sec) || 10;
+  return sec < 60 ? (i * sec) + '–' + ((i + 1) * sec) + ' s' : fmtT(i * sec) + '–' + fmtT((i + 1) * sec) + ' min';
+}
 
 async function copiar(texto, b, etiqueta) {
   try { await navigator.clipboard.writeText(texto); b.textContent = '¡Copiado!'; }
@@ -208,19 +224,41 @@ async function copiar(texto, b, etiqueta) {
   setTimeout(() => { b.textContent = etiqueta; }, 1600);
 }
 
-function campo(titulo, id, valor, filas, botones) {
+function campo(titulo, id, valor, filas, botones, extra) {
+  const v = String(valor || '');
+  const f = Math.max(filas, Math.min(18, Math.ceil(v.length / 85) + 1));
   return '<div class="campo"><div class="rot">' + esc(titulo) + '</div>' +
-    '<textarea id="ta-' + id + '" rows="' + filas + '" readonly placeholder="Pendiente de generar" aria-label="' + esc(titulo) + '">' + esc(valor) + '</textarea>' +
-    '<div class="fila-btns">' + botones + '</div></div>';
+    '<textarea id="ta-' + id + '" rows="' + f + '" readonly placeholder="Pendiente de generar" aria-label="' + esc(titulo) + '">' + esc(v) + '</textarea>' +
+    '<div class="fila-btns">' + botones + '</div>' + (extra || '') + '</div>';
 }
 const bCopiar = id => '<button class="bt" type="button" data-c="' + id + '" data-a="copiar">Copiar</button>';
 const bEditar = id => '<button class="bt prim" type="button" data-c="' + id + '" data-a="editar">Editar</button>';
 
+function actualizarLateral() {
+  const el = document.getElementById('proyAct');
+  if (!el) return;
+  if (proyectoActual) {
+    el.hidden = false;
+    document.getElementById('proyActNombre').textContent = cortoTxt(proyectoActual.titulo || proyectoActual.nombre, 38);
+  } else {
+    el.hidden = true;
+  }
+}
+
+function actualizarCabecera() {
+  const p = proyectoActual;
+  document.getElementById('pTitulo').textContent = NOMBRES[seccion] || '';
+  document.getElementById('pSub').textContent = p ? ((p.titulo || p.nombre) + ' · ' + resumen(p)) : 'Sin proyecto abierto';
+  document.getElementById('btnVolver').textContent = 'Cambiar de proyecto';
+  actualizarLateral();
+}
+
 function aplicarCampo(p, id, valor) {
   const c = cabeSub(p);
-  if (id === 'titulo') { p.titulo = valor.trim() || p.titulo; document.getElementById('pTitulo').textContent = p.titulo; }
+  if (id === 'titulo') p.titulo = valor.trim() || p.titulo;
   else if (id === 'mini') p.mini = valor;
   else if (id === 'pub') p.publicacion = valor;
+  else if (id === 'desc') c.e.desc = valor.trim();
   else if (id === 'voz') c.e.voz = valor.trim();
   else if (id === 'anim') { if (c.multi) c.s.anim = valor.trim(); else c.e.anim = valor.trim(); }
   else if (id === 'img') {
@@ -228,29 +266,59 @@ function aplicarCampo(p, id, valor) {
     c.s.promptEdit = (valor.trim() && valor.trim() !== base) ? valor.trim() : undefined;
   }
   guardar();
+  actualizarCabecera();
 }
 
-function renderProyecto(p) {
+const chipsEscenas = p => '<div class="campo"><div class="rot">Escenas</div><div class="chips-n">' +
+  p.escenas.map((x, i) => '<button class="chip-n' + (i === selE ? ' on' : '') + '" type="button" data-se="' + i + '" aria-pressed="' + (i === selE) + '">' + (i + 1) + '</button>').join('') +
+  '</div></div>';
+const chipsSubs = (p, e) => '<div class="campo"><div class="rot">Sub-escenas</div><div class="chips-n">' +
+  e.subs.map((x, j) => '<button class="chip-s' + (j === selS ? ' on' : '') + '" type="button" data-ss="' + j + '" aria-pressed="' + (j === selS) + '">' + esc(x.codigo) + '</button>').join('') +
+  '</div></div>';
+const infoBloque = (p, i) => '<p class="bloque-info">Bloque ' + (i + 1) + ' · ' + esc(tiempoBloque(p, i)) + '</p>';
+
+function renderProyecto() {
   const d = document.getElementById('pDetalle');
   const y = d.scrollTop;
+  const p = proyectoActual;
+  if (!p) {
+    d.innerHTML = '<div class="contenedor-pv"><div class="vacio">Abre o crea un proyecto para trabajar con este apartado.</div>' +
+      '<div class="fila-btns"><button class="bt prim" type="button" data-ir="dashboard">Ir a Inicio</button><button class="bt" type="button" data-ir="nuevo">Nuevo proyecto</button></div></div>';
+    return;
+  }
+  if (selE >= p.escenas.length) selE = 0;
+  if (selS >= p.escenas[selE].subs.length) selS = 0;
   const c = cabeSub(p);
   const e = c.e, s = c.s, multi = c.multi;
   const falta = p.escenas.some(x => !x.voz || (x.subs.length > 1 ? x.subs.some(z => !z.anim) : !x.anim));
   let h = '<div class="contenedor-pv">';
-  if (falta) h += '<div class="campo"><div class="rot">Falta voz en off o animación</div><button class="bt prim" id="btnCompletar" type="button" style="width:100%">Completar voz y animación</button></div>';
-  h += campo('Título', 'titulo', p.titulo || p.nombre, 2,
-    '<button class="bt" type="button" data-c="titulo" data-a="cambiar">Cambiar</button>' + bCopiar('titulo') + bEditar('titulo'));
-  if (p.mini) h += campo('Prompt de miniatura', 'mini', p.mini, 5, bCopiar('mini') + bEditar('mini'));
-  h += '<div class="campo"><div class="rot">Escenas</div><div class="chips-n">' +
-    p.escenas.map((x, i) => '<button class="chip-n' + (i === selE ? ' on' : '') + '" type="button" data-se="' + i + '" aria-pressed="' + (i === selE) + '">' + (i + 1) + '</button>').join('') +
-    '</div></div>';
-  h += '<div class="campo"><div class="rot">Sub-escenas</div><div class="chips-n">' +
-    e.subs.map((x, j) => '<button class="chip-s' + (j === selS ? ' on' : '') + '" type="button" data-ss="' + j + '" aria-pressed="' + (j === selS) + '">' + esc(x.codigo) + '</button>').join('') +
-    '</div></div>';
-  h += campo('Prompt de las imágenes', 'img', promptFinal(p, e, s), 7, bCopiar('img') + bEditar('img'));
-  h += campo('Prompt de las animaciones', 'anim', (multi ? s.anim : e.anim) || '', 4, bCopiar('anim') + bEditar('anim'));
-  h += campo('Voz en off', 'voz', e.voz || '', 6, bCopiar('voz') + bEditar('voz'));
-  h += campo('Descripción para publicación', 'pub', p.publicacion || '', 6, bCopiar('pub') + bEditar('pub'));
+  if (falta && (seccion === 'animaciones' || seccion === 'voz')) {
+    h += '<div class="campo"><div class="rot">Falta voz en off o animación</div><button class="bt prim" id="btnCompletar" type="button" style="width:100%">Completar voz y animación</button></div>';
+  }
+  if (seccion === 'escenas') {
+    h += campo('Título', 'titulo', p.titulo || p.nombre, 2,
+      '<button class="bt" type="button" data-c="titulo" data-a="cambiar">Cambiar</button>' + bCopiar('titulo') + bEditar('titulo'));
+    h += campo('Descripción para publicación', 'pub', p.publicacion, 6, bCopiar('pub') + bEditar('pub'));
+    h += chipsEscenas(p) + infoBloque(p, selE);
+    h += campo('Qué ocurre en el bloque', 'desc', e.desc, 4, bCopiar('desc') + bEditar('desc'));
+    h += '<div class="campo"><div class="rot">Sub-escenas</div>' +
+      e.subs.map(x => '<div class="sub-fila"><b>' + esc(x.codigo) + '</b> · ' + esc(multi ? x.plano : 'Escena completa') + ' <span class="suave">(' + esc(x.rango) + ')</span></div>').join('') + '</div>';
+  } else if (seccion === 'prompts') {
+    if (p.mini) h += campo('Prompt de miniatura', 'mini', p.mini, 5, bCopiar('mini') + bEditar('mini'));
+    h += chipsEscenas(p) + infoBloque(p, selE);
+    if (multi) h += chipsSubs(p, e);
+    h += campo('Prompt de la imagen ' + s.codigo, 'img', promptFinal(p, e, s), 7, bCopiar('img') + bEditar('img'));
+  } else if (seccion === 'animaciones') {
+    h += chipsEscenas(p) + infoBloque(p, selE);
+    if (multi) h += chipsSubs(p, e);
+    h += campo('Prompt de la animación ' + s.codigo, 'anim', multi ? s.anim : e.anim, 4, bCopiar('anim') + bEditar('anim'));
+  } else if (seccion === 'voz') {
+    const txt = String(e.voz || '').trim();
+    const pal = txt ? txt.split(/\s+/).length : 0;
+    h += chipsEscenas(p) + infoBloque(p, selE);
+    h += campo('Voz en off · Bloque ' + (selE + 1), 'voz', e.voz, 6, bCopiar('voz') + bEditar('voz'),
+      '<p class="suave" style="margin-top:6px">' + pal + ' palabras · lectura aproximada: ' + Math.round(pal / 2.5) + ' s</p>');
+  }
   h += '</div>';
   d.innerHTML = h;
   d.scrollTop = y;
@@ -260,8 +328,15 @@ function renderProyecto(p) {
     bc.textContent = 'GENERANDO…';
     try { await window.StickGen.generarAnimacionYVoz(p, x => { bc.textContent = x; }); guardar(); }
     catch (err) { avisoToast('No se pudo completar. Intenta de nuevo.'); }
-    renderProyecto(p);
+    renderProyecto();
   };
+}
+
+function abrirSeccion(v) {
+  seccion = v;
+  actualizarCabecera();
+  renderProyecto();
+  document.getElementById('pDetalle').scrollTop = 0;
 }
 
 function verProyecto(id) {
@@ -270,11 +345,8 @@ function verProyecto(id) {
   if (!p.escenas) { avisoToast('Este proyecto no tiene contenido generado.'); return; }
   proyectoActual = p;
   selE = 0; selS = 0;
-  document.getElementById('pTitulo').textContent = p.titulo || p.nombre;
-  document.getElementById('pSub').textContent = resumen(p);
-  renderProyecto(p);
-  document.getElementById('pDetalle').scrollTop = 0;
-  mostrar('proyecto');
+  actualizarLateral();
+  mostrar('escenas');
 }
 
 function abrirEditor(id) {
@@ -287,7 +359,7 @@ function abrirEditor(id) {
   t.rows = 2;
   document.getElementById('modalEditar').hidden = false;
   t.focus();
-  ajustarAlto(t);
+  if (typeof ajustarAlto === 'function') ajustarAlto(t);
 }
 function cerrarEditor() {
   document.getElementById('modalEditar').hidden = true;
@@ -298,7 +370,7 @@ function guardarEditor() {
   if (p && campoEdit) {
     aplicarCampo(p, campoEdit, document.getElementById('mdTexto').value);
     cerrarEditor();
-    renderProyecto(p);
+    renderProyecto();
     avisoToast('Cambios guardados');
   } else {
     cerrarEditor();
@@ -327,7 +399,7 @@ async function accionCampo(p, b) {
     try {
       const nt = await window.StickGen.nuevoTitulo(p);
       aplicarCampo(p, 'titulo', nt);
-      renderProyecto(p);
+      renderProyecto();
       avisoToast('Título cambiado');
       return;
     } catch (x) {
@@ -340,14 +412,16 @@ async function accionCampo(p, b) {
 
 document.getElementById('pDetalle').addEventListener('click', async ev => {
   const b = ev.target.closest('button');
+  if (!b) return;
+  if (b.dataset.ir) { mostrar(b.dataset.ir); return; }
   const p = proyectoActual;
-  if (!b || !p) return;
+  if (!p) return;
   if (b.dataset.se !== undefined) {
     selE = Number(b.dataset.se); selS = 0;
-    renderProyecto(p);
+    renderProyecto();
   } else if (b.dataset.ss !== undefined) {
     selS = Number(b.dataset.ss);
-    renderProyecto(p);
+    renderProyecto();
   } else if (b.dataset.a) {
     await accionCampo(p, b);
   }
@@ -366,6 +440,7 @@ cont.addEventListener('click', e => {
     if (confirm('¿Eliminar este proyecto? No se puede deshacer.')) {
       proyectos = proyectos.filter(p => String(p.id) !== b.dataset.borrar);
       try { window.StickDB.borrarProyecto(b.dataset.borrar); } catch (x) {}
+      if (proyectoActual && String(proyectoActual.id) === b.dataset.borrar) { proyectoActual = null; actualizarLateral(); }
       guardar();
       dibujar();
     }
